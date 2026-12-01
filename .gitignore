@@ -1,0 +1,48 @@
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# Dependencies
+**/node_modules/
+**/vendor/
+
+# Python cache and virtual environments
+**/__pycache__/
+*.py[cod]
+**/.venv/
+**/venv/
+
+# Build outputs
+**/dist/
+**/build/
+**/target/
+**/bin/
+**/.expo/
+
+# Runtime logs
+**/logs/
+*.log
+
+# Local databases and backups
+*.db
+*.sqlite
+*.sqlite3
+*.db-journal
+*.bak
+
+# IDE and OS files
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Test images and temporary files
+PlantCare-API/tests/verify_images/
+
+# Model weights (handle separately)
+PlantCare-API/weights/

@@ -1,0 +1,13 @@
+# Files EAS Build uploads = this folder only (set EAS_NO_VCS=1), minus these.
+node_modules/
+.expo/
+dist/
+web-build/
+public/
+tools/
+*.log
+*.local
+.env
+.env*
+.claude/
+.vscode/

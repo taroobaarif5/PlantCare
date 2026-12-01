@@ -1,0 +1,144 @@
+@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Noto+Nastaliq+Urdu:wght@400;600;700&display=swap');
+
+:root {
+  --forest-dark: #1b3b24;
+  --forest-primary: #2a5434;
+  --sage-primary: #6b8f71;
+  --sage-light: #9ebfa2;
+  --pastel-bg: #e8f1e7;
+  --cream-canvas: #faf9f5;
+  --ivory-card: #fffefa;
+  --border-subtle: #dde6dc;
+  --floral-pink: #e27e78;
+  --floral-pink-light: #fceae8;
+  --floral-pink-hover: #d26e68;
+  --text-dark: #1b3120;
+  --text-muted: #56705c;
+  --text-light: #829886;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: linear-gradient(135deg, #e3ece2 0%, #ede8df 50%, #e6efe5 100%);
+  color: var(--text-dark);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  overflow-x: hidden;
+}
+
+.urdu-text {
+  font-family: 'Noto Nastaliq Urdu', 'Segoe UI', Tahoma, Arial, sans-serif;
+  direction: rtl;
+  text-align: right;
+  line-height: 1.8;
+}
+
+/* Vertical Mobile Frame Container */
+.app-viewport {
+  width: 100%;
+  max-width: 480px;
+  min-height: 100vh;
+  background-color: var(--cream-canvas);
+  box-shadow: 0 25px 60px -15px rgba(27, 59, 36, 0.22), 0 0 0 1px rgba(27, 59, 36, 0.08);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow-x: hidden;
+  margin: 0 auto;
+}
+
+@media (min-width: 640px) {
+  .app-viewport {
+    min-height: calc(100vh - 32px);
+    margin: 16px auto;
+    border-radius: 36px;
+    border: 8px solid #ffffff;
+  }
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: #cbd9cc;
+  border-radius: 8px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #9ebfa2;
+}
+
+/* Animated Scanner Laser Beam */
+@keyframes laserSweep {
+  0% {
+    top: 0%;
+    opacity: 0.9;
+  }
+  50% {
+    top: 96%;
+    opacity: 1;
+  }
+  100% {
+    top: 0%;
+    opacity: 0.9;
+  }
+}
+
+.scanner-laser {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 3px;
+  background: linear-gradient(90deg, rgba(110, 231, 183, 0) 0%, #10b981 50%, rgba(110, 231, 183, 0) 100%);
+  box-shadow: 0 0 16px 4px rgba(16, 185, 129, 0.7), 0 0 30px 8px rgba(52, 211, 153, 0.4);
+  animation: laserSweep 2.2s ease-in-out infinite;
+  z-index: 20;
+}
+
+/* Pulsing scanner target reticle */
+@keyframes pulseTarget {
+  0% {
+    transform: scale(0.92);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+  }
+  70% {
+    transform: scale(1.1);
+    box-shadow: 0 0 0 10px rgba(16, 185, 129, 0);
+  }
+  100% {
+    transform: scale(0.92);
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0);
+  }
+}
+
+.scan-target {
+  position: absolute;
+  width: 24px;
+  height: 24px;
+  border: 2px solid #34d399;
+  border-radius: 50%;
+  animation: pulseTarget 1.5s infinite;
+}
+
+.scan-target::after {
+  content: '';
+  position: absolute;
+  width: 6px;
+  height: 6px;
+  background: #10b981;
+  border-radius: 50%;
+  top: 7px;
+  left: 7px;
+}

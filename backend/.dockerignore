@@ -1,0 +1,9 @@
+target/
+bin/
+lib/
+.env
+.env.*
+*.db
+*.db-*
+*.sqlite*
+.git

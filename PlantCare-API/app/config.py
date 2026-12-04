@@ -4,7 +4,7 @@ from pathlib import Path
 # Paths
 BASE_DIR = Path(__file__).resolve().parent.parent
 APP_DIR = BASE_DIR / "app"
-WEIGHTS_DIR = BASE_DIR / "weights"
+WEIGHTS_DIR = Path(os.getenv("PLANTCARE_WEIGHTS_DIR", str(BASE_DIR / "weights"))).expanduser().resolve()
 DATASETS_DIR = BASE_DIR / "datasets"
 CLIP_DIR = WEIGHTS_DIR / "clip-vit-base-patch32"
 DISEASE_MODEL_DIR = WEIGHTS_DIR / "plant_disease_mobilenetv2"
@@ -16,7 +16,7 @@ DATASETS_DIR.mkdir(parents=True, exist_ok=True)
 
 # API Server Settings
 API_HOST = os.getenv("PLANTCARE_API_HOST", "127.0.0.1")
-API_PORT = int(os.getenv("PLANTCARE_API_PORT", "8000"))
+API_PORT = int(os.getenv("PORT", os.getenv("PLANTCARE_API_PORT", "8000")))
 DEBUG = os.getenv("PLANTCARE_API_DEBUG", "false").lower() == "true"
 
 # Inference thresholds. Values were tuned on a labelled validation set (Oxford 102, PlantDoc,

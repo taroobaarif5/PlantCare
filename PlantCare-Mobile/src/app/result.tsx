@@ -49,11 +49,11 @@ export default function Result() {
   const L = (en: string, ur: string) => (urdu ? ur : en);
   const pick = (en: string[] = [], ur: string[] = []) => (urdu ? ur : en);
   const txt = urdu ? type.urdu : type.body;
-  const pct = (v: number) => `${Math.round((v ?? 0) * 100)}%`;
+  const pct = (v: number | null | undefined) => typeof v === 'number' && Number.isFinite(v) ? `${Math.round(v * 100)}%` : L('Unavailable', 'دستیاب نہیں');
   const isPlant = d.healthStatus !== 'unsupported';
   const isGemini = d.modelEngine === 'gemini';
   const uncertainId = d.speciesValidated === false || /^(unidentified|unknown|uncertain|not a plant)/i.test(d.plantNameEn);
-  const identification = isGemini ? (uncertainId ? L('Identification uncertain', 'شناخت غیر یقینی') : L('AI visual identification', 'مصنوعی ذہانت سے شناخت')) : `${L('identified', 'شناخت')} ${pct(d.speciesConfidence)}`;
+  const identification = isGemini ? (uncertainId ? L('Identification uncertain', 'شناخت غیر یقینی') : `${L('Identified', 'شناخت')} ${pct(d.speciesConfidence)} (${L('AI estimate', 'اندازہ')})`) : `${L('identified', 'شناخت')} ${pct(d.speciesConfidence)}`;
 
   return (
     <Screen>
@@ -97,7 +97,7 @@ export default function Result() {
             <Text style={[type.small, { color: st.color, fontWeight: '800' }, urdu && { textAlign: 'right' }]}>{L(st.en, st.ur).toUpperCase()}</Text>
             <Text style={[type.subtitle, { fontSize: 18 }, urdu && { textAlign: 'right' }]}>{isGemini && d.healthStatus === 'healthy' ? L('No visible disease detected', 'کوئی ظاہری بیماری نہیں ملی') : L(d.diseaseNameEn || '', d.diseaseNameUr || '')}</Text>
             <View style={{ flexDirection: urdu ? 'row-reverse' : 'row', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-              <Badge label={isGemini ? L('AI visual assessment', 'مصنوعی ذہانت کا ظاہری جائزہ') : `${L('Confidence', 'اعتماد')} ${pct(d.confidence)} · ${urdu ? ({ high: 'زیادہ', medium: 'درمیانہ', low: 'کم' }[d.confidenceLevel] ?? d.confidenceLevel) : d.confidenceLevel}`} tone={st.tone === 'green' ? 'green' : 'grey'} icon="analytics" />
+              <Badge label={isGemini ? `${L('Confidence', 'اعتماد')} ${pct(d.confidence)}${d.confidence == null ? '' : ` · ${urdu ? ({ high: 'زیادہ', medium: 'درمیانہ', low: 'کم' }[d.confidenceLevel] ?? d.confidenceLevel) : d.confidenceLevel}`} (${L('AI estimate', 'اندازہ')})` : `${L('Confidence', 'اعتماد')} ${pct(d.confidence)} · ${urdu ? ({ high: 'زیادہ', medium: 'درمیانہ', low: 'کم' }[d.confidenceLevel] ?? d.confidenceLevel) : d.confidenceLevel}`} tone={st.tone === 'green' ? 'green' : 'grey'} icon="analytics" />
               {d.diagnosisType === 'trained_model' && <Badge label={L('Trained disease model', 'تربیت یافتہ ماڈل')} tone="blue" icon="ribbon" />}
               {d.diagnosisType === 'visual_estimate' && <Badge label={L('Visual estimate - not confirmed', 'ظاہری اندازہ - تصدیق شدہ نہیں')} tone="amber" icon="eye" />}
             </View>

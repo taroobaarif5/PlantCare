@@ -1,8 +1,8 @@
-// Session state. Only the user's id / name / email are stored on the phone (never the password).
+// Session state is kept in memory. Reauthenticate after app process restart.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import { api, User } from './api';
+import { api, User, clearSession, onSessionExpired } from './api';
 
 const USER_KEY = 'plantcare.user';
 
@@ -21,15 +21,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [ready, setReady] = useState(false);
 
   useEffect(() => {
-    AsyncStorage.getItem(USER_KEY)
-      .then((raw) => raw && setUser(JSON.parse(raw)))
-      .catch(() => {})
-      .finally(() => setReady(true));
+    onSessionExpired(() => {
+      setUser(null);
+      void AsyncStorage.removeItem(USER_KEY).catch(() => {});
+    });
+    // Older builds stored a user profile without a valid session. Do not restore it.
+    AsyncStorage.removeItem(USER_KEY).catch(() => {}).finally(() => setReady(true));
+    return () => onSessionExpired(null);
   }, []);
 
   const persist = useCallback(async (u: User) => {
     setUser(u);
-    try { await AsyncStorage.setItem(USER_KEY, JSON.stringify(u)); } catch {}
     return u;
   }, []);
 
@@ -40,8 +42,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     register: async (fullName, email, password, confirm) =>
       persist(await api.register(fullName.trim(), email.trim(), password, confirm)),
     logout: async () => {
-      setUser(null);
-      try { await AsyncStorage.removeItem(USER_KEY); } catch {}
+      try { await api.logout(); } catch {} finally {
+        clearSession();
+        setUser(null);
+        try { await AsyncStorage.removeItem(USER_KEY); } catch {}
+      }
     },
   }), [user, ready, persist]);
 

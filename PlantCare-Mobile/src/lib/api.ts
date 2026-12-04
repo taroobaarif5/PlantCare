@@ -19,6 +19,15 @@ function defaultServer(): string {
 const DEFAULT_SERVER = defaultServer();
 
 let cachedServer: string | null = null;
+let sessionToken: string | null = null;
+let sessionExpired: (() => void) | null = null;
+export function onSessionExpired(callback: (() => void) | null) { sessionExpired = callback; }
+export function clearSession() { sessionToken = null; }
+function acceptSession(r: { user: User; token: string }): User {
+  if (!r.token) throw new ApiError('Server did not issue a session token.');
+  sessionToken = r.token;
+  return r.user;
+}
 
 export function normalizeServer(input: string): string {
   let s = input.trim().replace(/\/+$/, '');
@@ -42,6 +51,7 @@ export async function getServer(): Promise<string> {
 export async function setServer(url: string): Promise<string> {
   const s = normalizeServer(url);
   if (CLOUD_URL && s !== DEFAULT_SERVER) throw new Error('This build uses the configured PlantCare cloud server.');
+  if (cachedServer !== s) { clearSession(); sessionExpired?.(); }
   cachedServer = s;
   await AsyncStorage.setItem(SERVER_KEY, s);
   return s;
@@ -66,7 +76,7 @@ async function send(server: string, path: string, init: RequestInit, timeoutMs: 
   try {
     return await fetch(`${server}/api${path}`, {
       ...init,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(init.headers ?? {}) },
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json', ...(init.headers ?? {}), ...(sessionToken && path !== '/login' && path !== '/register' ? { Authorization: `Bearer ${sessionToken}` } : {}) },
       signal: controller.signal,
     });
   } finally {
@@ -86,7 +96,7 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 2000
     // current address, try it once and remember it when it works.
     // (An old address on another Wi-Fi usually times out instead of being refused, so retry on both.)
     const fresh = detectedServer();
-    if (fresh && fresh !== server) {
+    if (fresh && fresh !== server && !sessionToken) {
       try {
         res = await send(fresh, path, init, timeoutMs);
         server = await setServer(fresh);
@@ -107,6 +117,7 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 2000
   } catch {
     throw new ApiError(`The server returned an unexpected response (HTTP ${res.status}).`, res.status);
   }
+  if (res.status === 401 && path !== '/login' && path !== '/register') { clearSession(); sessionExpired?.(); }
   if (!res.ok || data?.success === false) {
     throw new ApiError(data?.error || data?.detail || `Request failed (HTTP ${res.status}).`, res.status);
   }
@@ -150,13 +161,14 @@ export interface TroubleshootItem {
 
 // ------------------------------------------------------------------ endpoints
 export const api = {
+  logout: async () => { try { if (sessionToken) await request('/logout', { method: 'POST' }); } finally { clearSession(); } },
   login: (email: string, password: string) =>
-    request<{ success: true; user: User }>('/login', { method: 'POST', body: JSON.stringify({ email, password }) }).then((r) => r.user),
+    request<{ success: true; user: User; token: string }>('/login', { method: 'POST', body: JSON.stringify({ email, password }) }).then(acceptSession),
 
   register: (fullName: string, email: string, password: string, confirmPassword: string) =>
-    request<{ success: true; user: User }>('/register', {
+    request<{ success: true; user: User; token: string }>('/register', {
       method: 'POST', body: JSON.stringify({ fullName, email, password, confirmPassword }),
-    }).then((r) => r.user),
+    }).then(acceptSession),
 
   /** Sends the real photo (JPEG base64) to the Java backend -> local AI. Can take a while on a slow PC. */
   scan: (userId: number, imageBase64: string) =>

@@ -51,6 +51,9 @@ export default function Result() {
   const txt = urdu ? type.urdu : type.body;
   const pct = (v: number) => `${Math.round((v ?? 0) * 100)}%`;
   const isPlant = d.healthStatus !== 'unsupported';
+  const isGemini = d.modelEngine === 'gemini';
+  const uncertainId = d.speciesValidated === false || /^(unidentified|unknown|uncertain|not a plant)/i.test(d.plantNameEn);
+  const identification = isGemini ? (uncertainId ? L('Identification uncertain', 'شناخت غیر یقینی') : L('AI visual identification', 'مصنوعی ذہانت سے شناخت')) : `${L('identified', 'شناخت')} ${pct(d.speciesConfidence)}`;
 
   return (
     <Screen>
@@ -74,7 +77,7 @@ export default function Result() {
             <View style={{ flex: 1 }}>
               <Text style={[type.title, urdu && { textAlign: 'right' }]}>{L(d.plantNameEn, d.plantNameUr)}</Text>
               {!!d.scientificName && <Text style={[type.small, { fontStyle: 'italic' }, urdu && { textAlign: 'right' }]}>{d.scientificName}</Text>}
-              {isPlant && <Text style={[type.small, urdu && { textAlign: 'right' }]}>{L(d.category, d.categoryUr || d.category)} · {L('identified', 'شناخت')} {pct(d.speciesConfidence)}</Text>}
+              {isPlant && <Text style={[type.small, urdu && { textAlign: 'right' }]}>{L(d.category, d.categoryUr || d.category)} · {identification}</Text>}
             </View>
           </View>
           {d.plantNameEn.startsWith('Unidentified') && d.alternatives?.length > 0 && (
@@ -92,9 +95,9 @@ export default function Result() {
           <Ionicons name={st.icon} size={34} color={st.color} />
           <View style={{ flex: 1 }}>
             <Text style={[type.small, { color: st.color, fontWeight: '800' }, urdu && { textAlign: 'right' }]}>{L(st.en, st.ur).toUpperCase()}</Text>
-            <Text style={[type.subtitle, { fontSize: 18 }, urdu && { textAlign: 'right' }]}>{L(d.diseaseNameEn || '', d.diseaseNameUr || '')}</Text>
+            <Text style={[type.subtitle, { fontSize: 18 }, urdu && { textAlign: 'right' }]}>{isGemini && d.healthStatus === 'healthy' ? L('No visible disease detected', 'کوئی ظاہری بیماری نہیں ملی') : L(d.diseaseNameEn || '', d.diseaseNameUr || '')}</Text>
             <View style={{ flexDirection: urdu ? 'row-reverse' : 'row', gap: 6, marginTop: 8, flexWrap: 'wrap' }}>
-              <Badge label={`${L('Confidence', 'اعتماد')} ${pct(d.confidence)} · ${urdu ? ({ high: 'زیادہ', medium: 'درمیانہ', low: 'کم' }[d.confidenceLevel] ?? d.confidenceLevel) : d.confidenceLevel}`} tone={st.tone === 'green' ? 'green' : 'grey'} icon="analytics" />
+              <Badge label={isGemini ? L('AI visual assessment', 'مصنوعی ذہانت کا ظاہری جائزہ') : `${L('Confidence', 'اعتماد')} ${pct(d.confidence)} · ${urdu ? ({ high: 'زیادہ', medium: 'درمیانہ', low: 'کم' }[d.confidenceLevel] ?? d.confidenceLevel) : d.confidenceLevel}`} tone={st.tone === 'green' ? 'green' : 'grey'} icon="analytics" />
               {d.diagnosisType === 'trained_model' && <Badge label={L('Trained disease model', 'تربیت یافتہ ماڈل')} tone="blue" icon="ribbon" />}
               {d.diagnosisType === 'visual_estimate' && <Badge label={L('Visual estimate - not confirmed', 'ظاہری اندازہ - تصدیق شدہ نہیں')} tone="amber" icon="eye" />}
             </View>

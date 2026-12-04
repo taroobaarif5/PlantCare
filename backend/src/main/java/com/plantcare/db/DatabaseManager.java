@@ -12,6 +12,15 @@ import java.sql.Statement;
 public class DatabaseManager {
 
     private static String resolveDatabasePath() {
+        String configured = System.getenv("PLANTCARE_DB_PATH");
+        if (configured != null && !configured.isBlank()) {
+            File file = new File(configured).getAbsoluteFile();
+            File parent = file.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) {
+                throw new IllegalStateException("Cannot create database directory: " + parent);
+            }
+            return file.getPath();
+        }
         File local = new File("plantcare.db");
         if (local.exists()) {
             return local.getAbsolutePath();

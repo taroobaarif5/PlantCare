@@ -25,7 +25,7 @@ import java.util.*;
  */
 public class ApiServer {
 
-    private static final int PORT = 8080;
+    private static final int PORT = Integer.parseInt(System.getenv().getOrDefault("PORT", "8080"));
     private static final SimpleDateFormat DATE_FORMAT = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss");
 
     private final AuthService authService;
@@ -58,6 +58,17 @@ public class ApiServer {
     public void start() throws IOException {
         server = HttpServer.create(new InetSocketAddress(PORT), 0);
 
+        server.createContext("/health", exchange -> {
+            if (!"GET".equals(exchange.getRequestMethod())) {
+                sendResponse(exchange, 405, "{\"error\":\"Method not allowed\"}");
+                return;
+            }
+            try (var connection = DatabaseManager.getConnection(); var statement = connection.createStatement(); var result = statement.executeQuery("SELECT 1")) {
+                sendResponse(exchange, result.next() ? 200 : 503, "{\"service\":\"plantcare\",\"database\":\"reachable\"}");
+            } catch (SQLException e) {
+                sendResponse(exchange, 503, "{\"error\":\"Database unavailable\"}");
+            }
+        });
         server.createContext("/api/register", new RegisterHandler());
         server.createContext("/api/login", new LoginHandler());
         server.createContext("/api/stats", new StatsHandler());

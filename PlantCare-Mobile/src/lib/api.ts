@@ -3,12 +3,14 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
 
-const SERVER_KEY = 'plantcare.serverUrl';
+const CLOUD_URL = process.env.EXPO_PUBLIC_API_URL?.trim();
+const SERVER_KEY = CLOUD_URL ? 'plantcare.serverUrl.cloud.v1' : 'plantcare.serverUrl';
 
 // Default server: in Expo Go / development the app was loaded from the PC's Expo server, so the Java backend
 // is on that same PC (same Wi-Fi address, port 8080). A standalone APK uses app.json "extra.apiBaseUrl".
 // A server saved in Settings always wins.
 function defaultServer(): string {
+  if (CLOUD_URL) return normalizeServer(CLOUD_URL);
   const hostUri = Constants.expoConfig?.hostUri; // e.g. "192.168.1.23:8081" when running from `expo start`
   const host = hostUri?.split(':')[0];
   if (host && host !== 'localhost' && host !== '127.0.0.1') return `http://${host}:8080`;
@@ -20,16 +22,17 @@ let cachedServer: string | null = null;
 
 export function normalizeServer(input: string): string {
   let s = input.trim().replace(/\/+$/, '');
-  if (!/^https?:\/\//i.test(s)) s = `http://${s}`;
+  if (!/^https?:\/\//i.test(s)) s = CLOUD_URL ? `https://${s}` : `http://${s}`;
   s = s.replace(/\/api$/i, '');
-  if (!/:\d+$/.test(s.replace(/^https?:\/\//i, ''))) s = `${s}:8080`;
+  if (CLOUD_URL && !/^https:\/\//i.test(s)) throw new Error('Production server requires HTTPS.');
+  if (/^http:\/\//i.test(s) && !/:\d+$/.test(s.replace(/^https?:\/\//i, ''))) s = `${s}:8080`;
   return s;
 }
 
 export async function getServer(): Promise<string> {
   if (cachedServer) return cachedServer;
   try {
-    cachedServer = (await AsyncStorage.getItem(SERVER_KEY)) || DEFAULT_SERVER;
+    cachedServer = CLOUD_URL ? DEFAULT_SERVER : (await AsyncStorage.getItem(SERVER_KEY)) || DEFAULT_SERVER;
   } catch {
     cachedServer = DEFAULT_SERVER;
   }
@@ -38,6 +41,7 @@ export async function getServer(): Promise<string> {
 
 export async function setServer(url: string): Promise<string> {
   const s = normalizeServer(url);
+  if (CLOUD_URL && s !== DEFAULT_SERVER) throw new Error('This build uses the configured PlantCare cloud server.');
   cachedServer = s;
   await AsyncStorage.setItem(SERVER_KEY, s);
   return s;
@@ -51,6 +55,7 @@ export class ApiError extends Error {
 
 /** Address of the PC that served the app in Expo Go (changes when the PC joins another Wi-Fi). */
 export function detectedServer(): string | null {
+  if (CLOUD_URL) return null;
   const host = Constants.expoConfig?.hostUri?.split(':')[0];
   return host && host !== 'localhost' && host !== '127.0.0.1' ? `http://${host}:8080` : null;
 }
@@ -76,6 +81,7 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 2000
     res = await send(server, path, init, timeoutMs);
   } catch (e: unknown) {
     const aborted = e instanceof Error && e.name === 'AbortError';
+    if (CLOUD_URL) throw new ApiError(`Cannot reach the PlantCare cloud server. Check your internet connection and try again.`);
     // The PC may have moved to another Wi-Fi: a saved old address then fails. If Expo Go knows the PC's
     // current address, try it once and remember it when it works.
     // (An old address on another Wi-Fi usually times out instead of being refused, so retry on both.)

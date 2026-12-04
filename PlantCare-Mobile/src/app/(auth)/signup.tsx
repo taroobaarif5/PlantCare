@@ -16,9 +16,9 @@ export default function Signup() {
   const [touched, setTouched] = useState(false);
 
   const errs = {
-    name: name.trim().length < 2 ? 'Enter your full name (at least 2 characters)' : undefined,
-    email: !/^\S+@\S+\.\S+$/.test(email.trim()) ? 'Enter a valid email address' : undefined,
-    password: password.length < 6 ? 'Use at least 6 characters' : undefined,
+    name: name.trim().length < 2 || name.trim().length > 60 || !/\p{L}/u.test(name) || /\p{Cc}/u.test(name) ? 'Enter a name with 2–60 characters and at least one letter' : undefined,
+    email: email.trim().length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? 'Enter a valid email address' : undefined,
+    password: password.length < 12 || password.length > 128 || !password.trim() ? 'Use 12–128 characters (not blank)' : undefined,
     confirm: confirm !== password ? 'Passwords do not match' : undefined,
   };
   const show = (k: keyof typeof errs) => (touched ? errs[k] : undefined);
@@ -44,12 +44,12 @@ export default function Signup() {
         <Text style={[s.link, { marginTop: 18, fontSize: 14 }]} onPress={() => router.push('/server')} accessibilityRole="button">Server settings</Text>
       </>}>
       <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} placeholder="e.g. Ayesha Khan"
-        autoCapitalize="words" autoComplete="name" error={show('name')} />
+        maxLength={60} autoCapitalize="words" autoComplete="name" error={show('name')} />
       <Field label="Email" icon="mail-outline" value={email} onChangeText={setEmail} placeholder="you@example.com"
-        autoCapitalize="none" keyboardType="email-address" autoComplete="email" error={show('email')} />
-      <Field label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="At least 6 characters"
+        maxLength={254} autoCapitalize="none" keyboardType="email-address" autoComplete="email" error={show('email')} />
+      <Field label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="12–128 characters" maxLength={128}
         secure autoComplete="new-password" error={show('password')} />
-      <Field label="Confirm password" icon="shield-checkmark-outline" value={confirm} onChangeText={setConfirm} placeholder="Repeat password"
+      <Field label="Confirm password" icon="shield-checkmark-outline" value={confirm} onChangeText={setConfirm} placeholder="Repeat password" maxLength={128}
         secure autoComplete="new-password" error={show('confirm')} returnKeyType="go" onSubmitEditing={submit} />
       <Button title="Create account" icon="leaf-outline" onPress={submit} loading={busy} style={{ marginTop: 4 }} />
     </AuthShell>

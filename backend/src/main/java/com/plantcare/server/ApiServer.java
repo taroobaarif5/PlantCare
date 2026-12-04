@@ -382,6 +382,48 @@ public class ApiServer {
                 return;
             }
 
+            if ("gemini".equalsIgnoreCase(System.getenv("PLANTCARE_AI_ENGINE"))) {
+                try {
+                    DiagnosisResult result = geminiService.diagnose(cleanedImage, mimeType, species, symptomStr);
+                    JsonObject out = gson.toJsonTree(result).getAsJsonObject();
+                    String name = Objects.toString(result.getDetectedSpecies(), "Unknown");
+                    String problem = Objects.toString(result.getProblemEn(), "");
+                    String lower = problem.toLowerCase(Locale.ROOT);
+                    boolean unsupported = lower.contains("not a plant") || lower.contains("image unclear") || name.equalsIgnoreCase("Non-plant object");
+                    boolean healthy = problem.equalsIgnoreCase("Healthy");
+                    out.addProperty("plantNameEn", name);
+                    out.addProperty("plantNameUr", "");
+                    out.addProperty("category", unsupported ? "Unsupported / Non-plant" : "Unidentified");
+                    out.addProperty("speciesConfidence", 0);
+                    out.add("alternatives", new JsonArray());
+                    out.addProperty("healthStatus", unsupported ? "unsupported" : healthy ? "healthy" : "uncertain");
+                    out.addProperty("diagnosisType", "visual_estimate");
+                    out.addProperty("diseaseNameEn", problem);
+                    out.addProperty("diseaseNameUr", result.getProblemUr());
+                    out.addProperty("confidenceLevel", "low");
+                    out.addProperty("confidence", 0);
+                    out.addProperty("confidenceNoteEn", "Gemini visual estimate; no calibrated confidence score. " + Objects.toString(result.getConfidenceNoteEn(), ""));
+                    out.addProperty("confidenceNoteUr", "یہ بصری اندازہ ہے، تصدیق شدہ اعتماد کا اسکور نہیں۔ " + Objects.toString(result.getConfidenceNoteUr(), ""));
+                    for (String lang : List.of("En", "Ur")) {
+                        JsonElement remedies = out.get("remedies" + lang);
+                        out.add("treatment" + lang, remedies == null ? new JsonArray() : remedies.deepCopy());
+                        out.add("homeRemedies" + lang, remedies == null ? new JsonArray() : remedies.deepCopy());
+                    }
+                    JsonObject care = new JsonObject();
+                    for (String key : List.of("watering", "sunlight", "general")) {
+                        care.addProperty(key + "En", "Species-specific care not verified.");
+                        care.addProperty(key + "Ur", "پودے کی مخصوص دیکھ بھال کی تصدیق نہیں ہوئی۔");
+                    }
+                    out.add("care", care);
+                    out.addProperty("modelEngine", "Google Gemini visual estimate");
+                    if (!unsupported) diagnosticEngine.saveDiagnosisToHistory(userId, name, "", result);
+                    sendResponse(exchange, 200, gson.toJson(out));
+                } catch (Exception e) {
+                    sendResponse(exchange, 503, "{\"error\":\"Cloud diagnosis unavailable. Please try again later.\"}");
+                }
+                return;
+            }
+
             // Real AI diagnosis is delegated to the local PlantCare-API (Python/FastAPI: PlantVillage MobileNetV2 + CLIP).
             String aiJson;
             try {

@@ -13,12 +13,13 @@ export default function Login() {
   const [error, setError] = useState<string | null>(null);
   const [touched, setTouched] = useState(false);
 
-  const emailErr = touched && !/^\S+@\S+\.\S+$/.test(email.trim()) ? 'Enter a valid email address' : undefined;
-  const passErr = touched && !password ? 'Enter your password' : undefined;
+  const validEmail = email.trim().length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+  const emailErr = touched && !validEmail ? 'Enter a valid email address' : undefined;
+  const passErr = touched && (!password || password.length > 256) ? 'Enter your password (maximum 256 characters)' : undefined;
 
   async function submit() {
     setTouched(true);
-    if (!/^\S+@\S+\.\S+$/.test(email.trim()) || !password) return;
+    if (!validEmail || !password || password.length > 256) return;
     setBusy(true); setError(null);
     try {
       await login(email, password);
@@ -37,8 +38,8 @@ export default function Login() {
         <Text style={[s.link, { marginTop: 18, fontSize: 14 }]} onPress={() => router.push('/server')} accessibilityRole="button">Server settings</Text>
       </>}>
       <Field label="Email" icon="mail-outline" value={email} onChangeText={setEmail} placeholder="you@example.com"
-        autoCapitalize="none" keyboardType="email-address" autoComplete="email" error={emailErr} returnKeyType="next" />
-      <Field label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="Your password"
+        maxLength={254} autoCapitalize="none" keyboardType="email-address" autoComplete="email" error={emailErr} returnKeyType="next" />
+      <Field label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="Your password" maxLength={256}
         secure autoComplete="password" error={passErr} returnKeyType="go" onSubmitEditing={submit} />
       <Button title="Log in" icon="log-in-outline" onPress={submit} loading={busy} style={{ marginTop: 4 }} />
     </AuthShell>

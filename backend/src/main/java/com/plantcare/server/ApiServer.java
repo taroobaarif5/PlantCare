@@ -41,6 +41,36 @@ public class ApiServer {
     private final ActivityDao activityDao;
     private final Gson gson;
 
+    private record Session(int userId, long expiresAt) {}
+    private final java.util.concurrent.ConcurrentHashMap<String, Session> sessions = new java.util.concurrent.ConcurrentHashMap<>();
+    private final java.security.SecureRandom random = new java.security.SecureRandom();
+
+    private String issueToken(int userId) {
+        long now = System.currentTimeMillis();
+        sessions.entrySet().removeIf(e -> e.getValue().expiresAt() <= now);
+        byte[] bytes = new byte[32];
+        random.nextBytes(bytes);
+        String token = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes);
+        sessions.put(token, new Session(userId, now + 86400000L));
+        return token;
+    }
+
+    private String bearer(HttpExchange exchange) {
+        String header = exchange.getRequestHeaders().getFirst("Authorization");
+        return header != null && header.startsWith("Bearer ") ? header.substring(7) : "";
+    }
+
+    private int authenticatedUser(HttpExchange exchange) throws IOException {
+        String token = bearer(exchange);
+        Session session = sessions.get(token);
+        if (session == null || session.expiresAt() <= System.currentTimeMillis()) {
+            sessions.remove(token);
+            sendResponse(exchange, 401, "{\"error\":\"Please sign in again\"}");
+            return -1;
+        }
+        return session.userId();
+    }
+
     private HttpServer server;
 
     public ApiServer() {
@@ -71,6 +101,19 @@ public class ApiServer {
         });
         server.createContext("/api/register", new RegisterHandler());
         server.createContext("/api/login", new LoginHandler());
+        server.createContext("/api/logout", exchange -> {
+            if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
+                sendCors(exchange);
+                exchange.sendResponseHeaders(204, -1);
+                return;
+            }
+            if (!"POST".equals(exchange.getRequestMethod())) {
+                sendResponse(exchange, 405, "{\"error\":\"Method not allowed\"}");
+                return;
+            }
+            sessions.remove(bearer(exchange));
+            sendResponse(exchange, 200, "{\"success\":true}");
+        });
         server.createContext("/api/stats", new StatsHandler());
         server.createContext("/api/profiles", new ProfilesHandler());
         server.createContext("/api/scan", new ScanHandler());
@@ -187,8 +230,8 @@ public class ApiServer {
             try {
                 User user = authService.register(name, email, password, confirm);
                 sendResponse(exchange, 200, String.format(
-                    "{\"success\":true,\"user\":{\"id\":%d,\"fullName\":\"%s\",\"email\":\"%s\"}}",
-                    user.getId(), escape(user.getFullName()), escape(user.getEmail())
+                    "{\"success\":true,\"token\":\"%s\",\"user\":{\"id\":%d,\"fullName\":\"%s\",\"email\":\"%s\"}}",
+                    issueToken(user.getId()), user.getId(), escape(user.getFullName()), escape(user.getEmail())
                 ));
             } catch (Exception e) {
                 sendResponse(exchange, 400, "{\"success\":false,\"error\":\"" + escape(e.getMessage()) + "\"}");
@@ -215,8 +258,8 @@ public class ApiServer {
             try {
                 User user = authService.login(email, password);
                 sendResponse(exchange, 200, String.format(
-                    "{\"success\":true,\"user\":{\"id\":%d,\"fullName\":\"%s\",\"email\":\"%s\"}}",
-                    user.getId(), escape(user.getFullName()), escape(user.getEmail())
+                    "{\"success\":true,\"token\":\"%s\",\"user\":{\"id\":%d,\"fullName\":\"%s\",\"email\":\"%s\"}}",
+                    issueToken(user.getId()), user.getId(), escape(user.getFullName()), escape(user.getEmail())
                 ));
             } catch (Exception e) {
                 sendResponse(exchange, 401, "{\"success\":false,\"error\":\"" + escape(e.getMessage()) + "\"}");
@@ -233,7 +276,8 @@ public class ApiServer {
                 return;
             }
             Map<String, String> query = parseQueryParams(exchange.getRequestURI().getQuery());
-            int userId = parseInt(query.get("userId"), 1);
+            int userId = authenticatedUser(exchange);
+            if (userId < 0) return;
 
             Map<String, Integer> stats = activityService.getUserStatistics(userId);
             String json = String.format(
@@ -303,7 +347,8 @@ public class ApiServer {
                 return;
             }
 
-            int userId = reqObj.has("userId") && !reqObj.get("userId").isJsonNull() ? reqObj.get("userId").getAsInt() : 1;
+            int userId = authenticatedUser(exchange);
+            if (userId < 0) return;
             String species = reqObj.has("plantSpecies") && !reqObj.get("plantSpecies").isJsonNull() ? reqObj.get("plantSpecies").getAsString() : null;
             String symptomStr = reqObj.has("symptom") && !reqObj.get("symptom").isJsonNull() ? reqObj.get("symptom").getAsString() : null;
             String imageBase64 = reqObj.has("imageBase64") && !reqObj.get("imageBase64").isJsonNull() ? reqObj.get("imageBase64").getAsString() : null;
@@ -390,7 +435,8 @@ public class ApiServer {
                 return;
             }
             Map<String, String> query = parseQueryParams(exchange.getRequestURI().getQuery());
-            int userId = parseInt(query.get("userId"), 1);
+            int userId = authenticatedUser(exchange);
+            if (userId < 0) return;
 
             List<ScanRecord> list = scanDao.getScansForUser(userId);
             StringBuilder sb = new StringBuilder("[");
@@ -420,7 +466,8 @@ public class ApiServer {
             }
             if ("POST".equalsIgnoreCase(exchange.getRequestMethod())) {
                 String body = readBody(exchange);
-                int userId = parseInt(getJsonField(body, "userId"), 1);
+                int userId = authenticatedUser(exchange);
+            if (userId < 0) return;
                 String plantName = getJsonField(body, "plantName");
                 String speciesId = getJsonField(body, "speciesId");
                 String scientificName = getJsonField(body, "scientificName");
@@ -442,7 +489,8 @@ public class ApiServer {
                 }
             } else {
                 Map<String, String> query = parseQueryParams(exchange.getRequestURI().getQuery());
-                int userId = parseInt(query.get("userId"), 1);
+                int userId = authenticatedUser(exchange);
+            if (userId < 0) return;
                 List<Plant> list = plantDao.getPlantsForUser(userId);
                 StringBuilder sb = new StringBuilder("[");
                 for (int i = 0; i < list.size(); i++) {
@@ -469,7 +517,8 @@ public class ApiServer {
             }
             if ("POST".equalsIgnoreCase(exchange.getRequestMethod())) {
                 String body = readBody(exchange);
-                int userId = parseInt(getJsonField(body, "userId"), 1);
+                int userId = authenticatedUser(exchange);
+            if (userId < 0) return;
                 int plantId = parseInt(getJsonField(body, "plantId"), 1);
                 double height = Double.parseDouble(getJsonField(body, "heightCm"));
                 String status = getJsonField(body, "healthStatus");
@@ -492,13 +541,15 @@ public class ApiServer {
             } else if ("DELETE".equalsIgnoreCase(exchange.getRequestMethod())) {
                 Map<String, String> query = parseQueryParams(exchange.getRequestURI().getQuery());
                 int recordId = parseInt(query.get("id"), 0);
-                int userId = parseInt(query.get("userId"), 1);
+                int userId = authenticatedUser(exchange);
+            if (userId < 0) return;
                 boolean ok = growthDao.deleteGrowthRecord(recordId, userId);
                 sendResponse(exchange, 200, "{\"success\":" + ok + "}");
             } else {
                 Map<String, String> query = parseQueryParams(exchange.getRequestURI().getQuery());
                 int plantId = parseInt(query.get("plantId"), 0);
-                int userId = parseInt(query.get("userId"), 1);
+                int userId = authenticatedUser(exchange);
+            if (userId < 0) return;
 
                 List<GrowthRecord> list = (plantId > 0)
                     ? growthDao.getGrowthRecordsForPlant(plantId, userId)
@@ -530,7 +581,8 @@ public class ApiServer {
                 return;
             }
             Map<String, String> query = parseQueryParams(exchange.getRequestURI().getQuery());
-            int userId = parseInt(query.get("userId"), 1);
+            int userId = authenticatedUser(exchange);
+            if (userId < 0) return;
 
             List<ActivityLog> list = activityService.getRecentActivities(userId, 20);
             StringBuilder sb = new StringBuilder("[");

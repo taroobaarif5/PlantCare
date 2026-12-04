@@ -1,8 +1,8 @@
-// Session state is kept in memory. Reauthenticate after app process restart.
+// Cloud session tokens are stored securely and verified with the backend on startup.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 
-import { api, User, clearSession, onSessionExpired } from './api';
+import { api, User, clearSession, onSessionExpired, restoreSession } from './api';
 
 const USER_KEY = 'plantcare.user';
 
@@ -25,9 +25,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setUser(null);
       void AsyncStorage.removeItem(USER_KEY).catch(() => {});
     });
-    // Older builds stored a user profile without a valid session. Do not restore it.
-    AsyncStorage.removeItem(USER_KEY).catch(() => {}).finally(() => setReady(true));
-    return () => onSessionExpired(null);
+    let alive = true;
+    // Never trust a cached profile without a valid server session.
+    void AsyncStorage.removeItem(USER_KEY).catch(() => {});
+    restoreSession().then(u => { if (alive) setUser(u); }).catch(() => {
+      // Network failure does not erase the saved token; retry on next launch.
+      if (alive) setUser(null);
+    }).finally(() => { if (alive) setReady(true); });
+    return () => { alive = false; onSessionExpired(null); };
   }, []);
 
   const persist = useCallback(async (u: User) => {
@@ -43,7 +48,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       persist(await api.register(fullName.trim(), email.trim(), password, confirm)),
     logout: async () => {
       try { await api.logout(); } catch {} finally {
-        clearSession();
+        await clearSession().catch(() => {});
         setUser(null);
         try { await AsyncStorage.removeItem(USER_KEY); } catch {}
       }

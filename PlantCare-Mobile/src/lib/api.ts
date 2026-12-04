@@ -2,6 +2,8 @@
 // local AI service and saves history in SQLite. The phone must use the PC's Wi-Fi address - never localhost.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Constants from 'expo-constants';
+import * as SecureStore from 'expo-secure-store';
+import { Platform } from 'react-native';
 
 const CLOUD_URL = process.env.EXPO_PUBLIC_API_URL?.trim();
 const SERVER_KEY = CLOUD_URL ? 'plantcare.serverUrl.cloud.v1' : 'plantcare.serverUrl';
@@ -22,11 +24,30 @@ let cachedServer: string | null = null;
 let sessionToken: string | null = null;
 let sessionExpired: (() => void) | null = null;
 export function onSessionExpired(callback: (() => void) | null) { sessionExpired = callback; }
-export function clearSession() { sessionToken = null; }
-function acceptSession(r: { user: User; token: string }): User {
+const SESSION_KEY = 'plantcare.cloud.session.v1';
+const canPersist = !!CLOUD_URL && Platform.OS !== 'web';
+let storageWork: Promise<unknown> = Promise.resolve();
+function writeSession(value: string | null) {
+  if (!canPersist) return Promise.resolve();
+  const work = storageWork.catch(() => {}).then(() => value === null ? SecureStore.deleteItemAsync(SESSION_KEY) : SecureStore.setItemAsync(SESSION_KEY, value));
+  storageWork = work;
+  return work;
+}
+export function clearSession() { sessionToken = null; return writeSession(null); }
+async function acceptSession(r: { user: User; token: string }): Promise<User> {
   if (!r.token) throw new ApiError('Server did not issue a session token.');
   sessionToken = r.token;
+  try { await writeSession(r.token); } catch { /* Keep the current in-memory login if device storage is unavailable. */ }
   return r.user;
+}
+export async function restoreSession(): Promise<User | null> {
+  if (!canPersist) return null;
+  await storageWork.catch(() => {});
+  const token = await SecureStore.getItemAsync(SESSION_KEY);
+  if (!token) return null;
+  sessionToken = token;
+  try { const r = await request<{ success: true; user: User }>('/session'); return r.user; }
+  catch (e) { if (e instanceof ApiError && e.status === 401) { await clearSession().catch(() => {}); return null; } sessionToken = null; throw e; }
 }
 
 export function normalizeServer(input: string): string {
@@ -51,7 +72,7 @@ export async function getServer(): Promise<string> {
 export async function setServer(url: string): Promise<string> {
   const s = normalizeServer(url);
   if (CLOUD_URL && s !== DEFAULT_SERVER) throw new Error('This build uses the configured PlantCare cloud server.');
-  if (cachedServer !== s) { clearSession(); sessionExpired?.(); }
+  if (cachedServer && cachedServer !== s) { await clearSession().catch(() => {}); sessionExpired?.(); }
   cachedServer = s;
   await AsyncStorage.setItem(SERVER_KEY, s);
   return s;
@@ -117,7 +138,7 @@ async function request<T>(path: string, init: RequestInit = {}, timeoutMs = 2000
   } catch {
     throw new ApiError(`The server returned an unexpected response (HTTP ${res.status}).`, res.status);
   }
-  if (res.status === 401 && path !== '/login' && path !== '/register') { clearSession(); sessionExpired?.(); }
+  if (res.status === 401 && path !== '/login' && path !== '/register') { await clearSession().catch(() => {}); sessionExpired?.(); }
   if (!res.ok || data?.success === false) {
     throw new ApiError(data?.error || data?.detail || `Request failed (HTTP ${res.status}).`, res.status);
   }
@@ -161,7 +182,7 @@ export interface TroubleshootItem {
 
 // ------------------------------------------------------------------ endpoints
 export const api = {
-  logout: async () => { try { if (sessionToken) await request('/logout', { method: 'POST' }); } finally { clearSession(); } },
+  logout: async () => { try { if (sessionToken) await request('/logout', { method: 'POST' }); } finally { await clearSession(); } },
   login: (email: string, password: string) =>
     request<{ success: true; user: User; token: string }>('/login', { method: 'POST', body: JSON.stringify({ email, password }) }).then(acceptSession),
 

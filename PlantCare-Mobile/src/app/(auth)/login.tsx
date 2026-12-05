@@ -14,12 +14,12 @@ export default function Login() {
   const [touched, setTouched] = useState(false);
 
   const validEmail = email.trim().length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
-  const emailErr = touched && !validEmail ? 'Enter a valid email address' : undefined;
-  const passErr = touched && (!password || password.length > 256) ? 'Enter your password (maximum 256 characters)' : undefined;
+  const emailErr = (touched || email.length > 0) && !validEmail ? 'Enter a valid email address' : undefined;
+  const passErr = (touched || password.length > 0) && (!password || !password.trim() || password.length > 256) ? 'Enter your password (maximum 256 characters)' : undefined;
 
   async function submit() {
     setTouched(true);
-    if (!validEmail || !password || password.length > 256) return;
+    if (!validEmail || !password || !password.trim() || password.length > 256) return;
     setBusy(true); setError(null);
     try {
       await login(email, password);

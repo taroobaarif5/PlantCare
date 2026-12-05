@@ -5,6 +5,28 @@ import { Text } from 'react-native';
 import { AuthShell, Button, Field, s } from '@/components/auth-form';
 import { useAuth } from '@/lib/auth';
 
+function nameError(value: string) {
+ const n=value.trim();
+ if(n.length<2||n.length>20)return 'Name must be 2–20 characters.';
+ if(!/^[A-Z]/.test(n))return 'First letter must be capital.';
+ if(!/^[A-Za-z]+(?:[ '-][A-Za-z]+)*$/.test(n))return 'Use letters, spaces, apostrophes or hyphens only.';
+}
+function emailError(value: string) {
+ const e=value.trim();
+ if(e.length>30)return 'Email must not exceed 30 characters.';
+ if(!/^[a-z0-9]+(?:[._+-][a-z0-9]+)*@gmail\.com$/i.test(e))return 'Enter a valid Gmail address ending in @gmail.com.';
+}
+function passwordError(value: string) {
+ const errors=[];
+ if(value.length<7||value.length>8)errors.push('Use 7–8 characters.');
+ if(!/[A-Z]/.test(value: string))errors.push('Add a capital letter.');
+ if(!/[a-z]/.test(value: string))errors.push('Add a lowercase letter.');
+ if(!/[0-9]/.test(value: string))errors.push('Add a number.');
+ if(!/[!@#$%^&*()_+\-=\[\]{}:;,.?~]/.test(value: string))errors.push('Add a special character.');
+ if(/\s/.test(value: string))errors.push('Do not use spaces.');
+ return errors.length?errors.join(' '):undefined;
+}
+
 export default function Signup() {
   const { register } = useAuth();
   const [name, setName] = useState('');
@@ -16,12 +38,13 @@ export default function Signup() {
   const [touched, setTouched] = useState(false);
 
   const errs = {
-    name: name.trim().length < 2 || name.trim().length > 30 || !/\p{L}/u.test(name) || /\p{Cc}/u.test(name) ? 'Enter a name with 2–30 characters and at least one letter' : undefined,
-    email: email.trim().length > 60 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()) ? 'Enter a valid email address' : undefined,
-    password: password.length !== 8 || !password.trim() ? 'Use exactly 8 characters (not blank)' : undefined,
-    confirm: confirm.length !== 8 || confirm !== password ? 'Passwords do not match' : undefined,
+    name: nameError(name),
+    email: emailError(email),
+    password: passwordError(password),
+    confirm: !confirm || confirm !== password ? 'Passwords do not match.' : undefined,
   };
-  const show = (k: keyof typeof errs) => (touched ? errs[k] : undefined);
+  const values = { name, email, password, confirm };
+  const show = (k: keyof typeof errs) => (touched || values[k].length > 0 ? errs[k] : undefined);
 
   async function submit() {
     setTouched(true);
@@ -44,10 +67,10 @@ export default function Signup() {
         <Text style={[s.link, { marginTop: 18, fontSize: 14 }]} onPress={() => router.push('/server')} accessibilityRole="button">Server settings</Text>
       </>}>
       <Field label="Full name" icon="person-outline" value={name} onChangeText={setName} placeholder="e.g. Ayesha Khan"
-        maxLength={30} autoCapitalize="words" autoComplete="name" error={show('name')} />
-      <Field label="Email" icon="mail-outline" value={email} onChangeText={setEmail} placeholder="you@example.com"
-        maxLength={60} autoCapitalize="none" keyboardType="email-address" autoComplete="email" error={show('email')} />
-      <Field label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="Exactly 8 characters" maxLength={8}
+        maxLength={20} autoCapitalize="none" autoComplete="name" error={show('name')} />
+      <Field label="Email" icon="mail-outline" value={email} onChangeText={setEmail} placeholder="you@gmail.com"
+        maxLength={30} autoCapitalize="none" keyboardType="email-address" autoComplete="email" error={show('email')} />
+      <Field label="Password" icon="lock-closed-outline" value={password} onChangeText={setPassword} placeholder="7–8 characters" maxLength={8}
         secure autoComplete="new-password" error={show('password')} />
       <Field label="Confirm password" icon="shield-checkmark-outline" value={confirm} onChangeText={setConfirm} placeholder="Repeat password" maxLength={8}
         secure autoComplete="new-password" error={show('confirm')} returnKeyType="go" onSubmitEditing={submit} />

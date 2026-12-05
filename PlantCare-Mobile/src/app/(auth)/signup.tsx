@@ -19,11 +19,11 @@ function emailError(value: string) {
 function passwordError(value: string) {
  const errors=[];
  if(value.length<7||value.length>8)errors.push('Use 7–8 characters.');
- if(!/[A-Z]/.test(value: string))errors.push('Add a capital letter.');
- if(!/[a-z]/.test(value: string))errors.push('Add a lowercase letter.');
- if(!/[0-9]/.test(value: string))errors.push('Add a number.');
- if(!/[!@#$%^&*()_+\-=\[\]{}:;,.?~]/.test(value: string))errors.push('Add a special character.');
- if(/\s/.test(value: string))errors.push('Do not use spaces.');
+ if(!/[A-Z]/.test(value))errors.push('Add a capital letter.');
+ if(!/[a-z]/.test(value))errors.push('Add a lowercase letter.');
+ if(!/[0-9]/.test(value))errors.push('Add a number.');
+ if(!/[!@#$%^&*()_+\-=\[\]{}:;,.?~]/.test(value))errors.push('Add a special character.');
+ if(/\s/.test(value))errors.push('Do not use spaces.');
  return errors.length?errors.join(' '):undefined;
 }
 
